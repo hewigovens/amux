@@ -12,6 +12,8 @@ pub struct SessionDetail {
     pub name: Option<String>,
     pub client_count: usize,
     pub pane_command: Option<String>,
+    pub pane_pid: Option<i32>,
+    pub full_command: Option<String>,
 }
 
 pub fn session_name(agent: &str, name: Option<&str>) -> String {
@@ -55,12 +57,20 @@ pub fn list_sessions() -> Result<Vec<SessionDetail>> {
         if let Some((agent, name)) = parse_session_name(&session) {
             let client_count = client_count(&session)?;
             let pane_command = current_command(&session)?;
+            let pane_pid = get_pane_pid(&session).ok();
+            let full_command = if let Some(pid) = pane_pid {
+                get_process_command(pid).ok()
+            } else {
+                None
+            };
             sessions.push(SessionDetail {
                 session_name: session,
                 agent,
                 name,
                 client_count,
                 pane_command,
+                pane_pid,
+                full_command,
             });
         }
     }
@@ -180,6 +190,46 @@ fn current_command(session: &str) -> Result<Option<String>> {
         }
     } else {
         Ok(None)
+    }
+}
+
+fn get_pane_pid(session: &str) -> Result<i32> {
+    let output = tmux_command()
+        .arg("display-message")
+        .arg("-p")
+        .arg("-t")
+        .arg(session)
+        .arg("#{pane_pid}")
+        .output()
+        .map_err(tmux_invoke_error)?;
+
+    if output.status.success() {
+        let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        text.parse::<i32>().map_err(|e| {
+            with_context(
+                io::Error::new(io::ErrorKind::InvalidData, e),
+                "failed to parse pid",
+            )
+        })
+    } else {
+        bail(format!("failed to get pid for session {}", session))
+    }
+}
+
+fn get_process_command(pid: i32) -> Result<String> {
+    // This is platform specific. On macOS/Linux `ps -p <pid> -o command=` should work.
+    let output = Command::new("ps")
+        .arg("-p")
+        .arg(pid.to_string())
+        .arg("-o")
+        .arg("command=") // command= suppresses header
+        .output()
+        .map_err(|e| with_context(e, "failed to invoke ps"))?;
+
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+    } else {
+        bail(format!("ps failed for pid {}", pid))
     }
 }
 

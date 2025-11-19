@@ -5,6 +5,7 @@ use clap::{Parser, Subcommand};
 use crate::agents;
 use crate::error::{bail, with_context, Result};
 use crate::tmux::{self, SessionDetail};
+use crate::tui;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -94,6 +95,8 @@ enum Commands {
         #[arg(short = 'n', long)]
         name: Option<String>,
     },
+    /// Launch the interactive TUI
+    Tui,
 }
 
 pub fn run() -> Result<()> {
@@ -151,12 +154,15 @@ pub fn run() -> Result<()> {
             let agent = resolve_agent_input(agent, agent_pos, "detach")?;
             handle_detach(&agent, name.as_deref())?;
         }
+        Commands::Tui => {
+            tui::run()?;
+        }
     }
 
     Ok(())
 }
 
-fn handle_start(
+pub fn handle_start(
     agent: &str,
     session_name: Option<&str>,
     command_override: Option<&str>,
