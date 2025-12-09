@@ -25,6 +25,15 @@ Note on Ghostty over SSH:
 
 ## Installation
 
+### Homebrew
+
+```bash
+brew tap hewigovens/tap
+brew install amux
+```
+
+### Cargo
+
 ```bash
 cargo install amux
 ```
